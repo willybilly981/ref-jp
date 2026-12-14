@@ -167,9 +167,7 @@ def patch_reframework_config(build: Path):
     )
     replacement = (
         "    g_framework->set_font(m_font_file->value());\n"
-        "    g_framework->set_font_size(static_cast<float>(m_font_size->value()));\n"
-        + marker
-        + "\n"
+        "    g_framework->set_font_size(static_cast<float>(m_font_size->value()));\n" + marker + "\n"
     )
     content = replaceUnique(content, anchor, replacement, "startup font size")
     write_text(path, content)

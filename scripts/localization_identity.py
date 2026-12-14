@@ -16,9 +16,7 @@ UPSTREAM_AUTHOR_LINE = '    ImGui::Text("Author: praydog");'
 ABOUT_INSPIRATION_PATTERN = (
     r'^[ \t]*ImGui::Text\("(?:Inspired by the Kanan project\.|灵感来自Kanan项目。)"\);[ \t]*\n?'
 )
-LOCALIZED_ABOUT_LINES = (
-    "    ImGui::TextUnformatted(REF_LOCALIZATION_AUTHOR);",
-)
+LOCALIZED_ABOUT_LINES = ("    ImGui::TextUnformatted(REF_LOCALIZATION_AUTHOR);",)
 LINK_HELPER = """
 #include <windows.h>
 #include <shellapi.h>

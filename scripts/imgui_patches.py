@@ -152,6 +152,49 @@ def patch_imgui_widgets(build):
     patchFile(build / "dependencies/imgui/imgui_widgets.cpp", "/* REF_TRANSLATE_WIDGETS */", patches)
 
 
+def patch_reframework_config(build: Path):
+    path = build / "src" / "mods" / "REFrameworkConfig.cpp"
+    content = read_text(path)
+    marker = "/* REF_FONT_SIZE_STARTUP_PATCH */"
+    if marker in content:
+        return
+    anchor = (
+        "    g_framework->set_font(m_font_file->value());\n"
+        "    const auto saved_font_size = m_ui_font_size->value() > 0.0f\n"
+        "        ? m_ui_font_size->value()\n"
+        "        : static_cast<float>(m_font_size->value());\n"
+        "    g_framework->set_font_size_for_display(saved_font_size, static_cast<float>(m_ui_monitor_height->value()));\n"
+    )
+    replacement = (
+        "    g_framework->set_font(m_font_file->value());\n"
+        "    g_framework->set_font_size(static_cast<float>(m_font_size->value()));\n"
+        + marker
+        + "\n"
+    )
+    content = replaceUnique(content, anchor, replacement, "startup font size")
+    write_text(path, content)
+    log("已 patch REFrameworkConfig.cpp (起動時フォントサイズ固定)")
+
+
+def patch_font_scaling(build: Path):
+    cpp = build / "src" / "REFramework.cpp"
+    content = read_text(cpp)
+    marker = "/* REF_FONT_SCALING_PATCH */"
+    if marker not in content:
+        anchor = "    if (m_font_display_height > 0.0f && m_font_display_height != display_height) {\n        m_font_size *= display_height / m_font_display_height;\n    }\n"
+        replacement = "    " + marker + "\n"
+        content = replaceUnique(content, anchor, replacement, "display font scaling")
+        write_text(cpp, content)
+
+    hpp = build / "src" / "mods" / "REFrameworkConfig.hpp"
+    content = read_text(hpp)
+    anchor = "        m_font_size->value() = static_cast<int32_t>(font_size + 0.5f);\n"
+    if anchor in content:
+        content = replaceUnique(content, anchor, "", "layout font size save")
+        write_text(hpp, content)
+    log("已 patch font scaling (解像度比例フォント変更を無効化)")
+
+
 def patch_reframework_cpp(build: Path):
     patchBuildIdentity(build)
     p = build / "src" / "REFramework.cpp"

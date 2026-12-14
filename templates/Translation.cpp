@@ -163,11 +163,7 @@ namespace {
 
     void loadExternal() {
         std::array<wchar_t, MAX_PATH> modulePath{};
-        HMODULE module = nullptr;
-        GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
-            GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-            reinterpret_cast<LPCWSTR>(&loadExternal), &module);
-        const auto length = module ? GetModuleFileNameW(module, modulePath.data(), modulePath.size()) : 0;
+        const auto length = GetModuleFileNameW(nullptr, modulePath.data(), modulePath.size());
         if (!length || length >= modulePath.size()) return;
         const auto directory = std::filesystem::path(modulePath.data()).parent_path();
         const auto custom = directory / "reframework" / "translations.txt";

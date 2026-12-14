@@ -56,6 +56,8 @@ def prepareLocalization(settings, release):
         imgui_patches.patch_text_rendering,
         imgui_patches.patch_imgui_widgets,
         cmake_patches.patch_cmake_toml,
+        imgui_patches.patch_reframework_config,
+        imgui_patches.patch_font_scaling,
         imgui_patches.patch_reframework_cpp,
     ):
         patch(settings.workDirectory)

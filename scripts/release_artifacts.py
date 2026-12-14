@@ -16,7 +16,7 @@ PE_COFF_HEADER_SIZE = 24
 AMD64_MACHINE = 0x8664
 PE32_PLUS_MAGIC = 0x20B
 DLL_CHARACTERISTIC = 0x2000
-PACKAGE_MEMBERS = frozenset({"dinput8.dll", "赏口饭吃.jpg"})
+PACKAGE_MEMBERS = frozenset({"dinput8.dll"})
 MAX_ZIP_COMMENT_BYTES = 65535
 
 
@@ -32,9 +32,8 @@ def buildSourceIdentity(repositoryRoot):
 
 def createPackage(settings, release, target):
     dll = settings.workDirectory / "build/bin" / target / "dinput8.dll"
-    reward = settings.repositoryRoot / "assets/wechat-reward-qr.jpg"
     licensePath = settings.sourceDirectory / "LICENSE"
-    for path in (dll, reward, licensePath):
+    for path in (dll, licensePath):
         if not path.is_file():
             raise FileNotFoundError(f"缺少打包文件：{path}")
     notice = licensePath.read_bytes()
@@ -53,7 +52,6 @@ def createPackage(settings, release, target):
     try:
         with ZipFile(temporary, "w", ZIP_DEFLATED) as archive:
             archive.write(dll, "dinput8.dll")
-            archive.write(reward, "赏口饭吃.jpg")
             archive.comment = notice
         retainPackage(temporary, package, settings.repositoryRoot)
     finally:

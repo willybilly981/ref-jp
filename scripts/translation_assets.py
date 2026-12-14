@@ -1,5 +1,6 @@
 """读取词库并生成 C++ 资源，运行时算法保存在 templates 中。"""
 
+import re
 from pathlib import Path
 
 from scripts.build_support import writeText
@@ -50,14 +51,15 @@ def load_translations(path) -> dict:
         fail(f"翻译字典文件不存在: {DICT_FILE}")
     d = {}
     for line in DICT_FILE.read_text("utf-8").splitlines():
-        line = line.strip()
-        if not line or line.startswith("#"):
+        if line.endswith("\r"):
+            line = line[:-1]
+        if not line.strip() or line.lstrip().startswith("#"):
             continue
-        # 支持 tab 分隔符 (用于 key 中含 '=' 的条目)
+        # 支持 tab 分隔符 (用于 key 中含 '=' 的条目)。Lookup whitespace is significant, so preserve it.
         if "\t" in line:
             parts = line.split("\t", 1)
             if len(parts) == 2:
-                en, zh = parts[0].strip(), parts[1].strip()
+                en, zh = parts[0], parts[1]
             else:
                 continue
         else:
@@ -79,7 +81,7 @@ def load_translations(path) -> dict:
                 disp_en = en[:hh]
                 hh_zh = zh.find("##")
                 disp_zh = zh[:hh_zh] if hh_zh > 0 else zh
-                if disp_en not in d:  # 不覆盖已有的精确条目
+                if disp_en not in d and not re.fullmatch(r"(?:%[-+0-9.]*[diuoxXfFeEgGaAcCsSpn])+", disp_en):
                     d[disp_en] = disp_zh
     return d
 

@@ -4,7 +4,7 @@ import json
 import re
 from pathlib import Path
 
-LOCALIZATION_AUTHOR = "xuyuhong996"
+LOCALIZATION_AUTHOR = "local build"
 LOCALIZATION_REPOSITORY_URL = "https://github.com/xuyuhong996/reframework-chinese-builder"
 IDENTITY_HEADER_NAME = "LocalizationIdentity.hpp"
 PATCH_MARKER = "/* REF_LOCALIZATION_IDENTITY */"
@@ -18,7 +18,6 @@ ABOUT_INSPIRATION_PATTERN = (
 )
 LOCALIZED_ABOUT_LINES = (
     "    ImGui::TextUnformatted(REF_LOCALIZATION_AUTHOR);",
-    '    reframework::localization::drawProjectLink("GitHub", REF_LOCALIZATION_PROJECT);',
 )
 LINK_HELPER = """
 #include <windows.h>
@@ -46,7 +45,7 @@ def writeBuildIdentity(buildDirectory, nightlyNumber, projectUrl=None):
         raise ValueError("界面版本必须使用五位官方 Nightly 编号。")
     definitions = {
         "REF_NIGHTLY_NUMBER": nightlyNumber,
-        "REF_LOCALIZATION_AUTHOR": f"汉化作者：{LOCALIZATION_AUTHOR}",
+        "REF_LOCALIZATION_AUTHOR": f"日本語化: {LOCALIZATION_AUTHOR}",
         "REF_LOCALIZATION_PROJECT": projectUrl or LOCALIZATION_REPOSITORY_URL,
     }
     lines = ["#pragma once", "// 由本次构建生成，界面编号与发布包保持一致。"]

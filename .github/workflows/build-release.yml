@@ -1,20 +1,18 @@
-name: Build and release REFramework Chinese
+name: Build and release REFramework
 
 on:
-  schedule:
-    - cron: "7,22,37,52 * * * *"
   workflow_dispatch:
     inputs:
       check_only:
-        description: "仅检查版本，不重新打包"
+        description: "Check upstream version without building"
         type: boolean
         default: false
       publish_release:
-        description: "正式发布；关闭时仅保存测试包"
+        description: "Publish a GitHub Release; when false, upload test artifact only"
         type: boolean
-        default: true
+        default: false
       skip_if_current:
-        description: "自动检查使用：版本已经同步时跳过重复构建"
+        description: "Skip build if the latest release already matches upstream"
         type: boolean
         default: false
 
@@ -25,7 +23,7 @@ env:
   PYTHONUTF8: "1"
 
 concurrency:
-  group: reframework-chinese-build
+  group: reframework-build
   cancel-in-progress: false
 
 jobs:
@@ -45,7 +43,7 @@ jobs:
         run: |
           upstream_release_tag=$(gh api 'repos/praydog/REFramework-nightly/releases/latest' --jq '.tag_name')
           if [[ ! "$upstream_release_tag" =~ ^nightly-([0-9]{5})-([0-9a-f]{40})$ ]]; then
-            echo "官方 Nightly 标签格式无法识别，已停止构建，避免生成错误版本。" >> "$GITHUB_STEP_SUMMARY"
+            echo "Unrecognized upstream nightly tag format; stopping to avoid a bad version." >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
           upstream_sha=${BASH_REMATCH[2]}
@@ -53,40 +51,40 @@ jobs:
           echo "upstream_sha=$upstream_sha" >> "$GITHUB_OUTPUT"
 
           latest_release=$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" 2>/dev/null || true)
-          latest_title=$(printf '%s' "$latest_release" | jq -r '.name // "尚未发布"')
+          latest_title=$(printf '%s' "$latest_release" | jq -r '.name // "not released yet"')
           latest_notes=$(printf '%s' "$latest_release" | jq -r '.body // ""')
           {
-            echo "## 汉化版本检查"
-            printf '官方 Nightly 标签：`%s`\n\n' "$upstream_release_tag"
-            printf '官方源码提交：`%s`\n\n' "$upstream_sha"
-            printf '本仓库最新发布：%s\n\n' "${latest_title:-尚未发布}"
-            printf '[下载最新汉化包](https://github.com/%s/releases/latest)\n\n' "$GITHUB_REPOSITORY"
+            echo "## Build version check"
+            printf 'Upstream nightly tag: `%s`\n\n' "$upstream_release_tag"
+            printf 'Upstream source commit: `%s`\n\n' "$upstream_sha"
+            printf 'Latest release in this repository: %s\n\n' "${latest_title:-not released yet}"
+            printf '[Download the latest build](https://github.com/%s/releases/latest)\n\n' "$GITHUB_REPOSITORY"
           } >> "$GITHUB_STEP_SUMMARY"
 
           if [ "$CHECK_ONLY" = "true" ]; then
             echo "should_build=false" >> "$GITHUB_OUTPUT"
-            if printf '%s' "$latest_notes" | grep -Fq "Nightly 发布: $upstream_release_tag"; then
-              echo "本次结果：仅检查版本；汉化已与官方 Nightly 同步。" >> "$GITHUB_STEP_SUMMARY"
+            if printf '%s' "$latest_notes" | grep -Fq "Nightly release: $upstream_release_tag"; then
+              echo "Result: check only; build is already in sync with upstream nightly." >> "$GITHUB_STEP_SUMMARY"
             else
-              echo "本次结果：仅检查版本；尚未发布对应的官方 Nightly。" >> "$GITHUB_STEP_SUMMARY"
+              echo "Result: check only; no release matches the upstream nightly yet." >> "$GITHUB_STEP_SUMMARY"
             fi
             exit 0
           fi
 
           if [ "$FORCE_BUILD" = "true" ]; then
             echo "should_build=true" >> "$GITHUB_OUTPUT"
-            echo "本次结果：手动触发，继续重新构建。" >> "$GITHUB_STEP_SUMMARY"
+            echo "Result: manually dispatched; continuing with a rebuild." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
 
-          if printf '%s' "$latest_notes" | grep -Fq "Nightly 发布: $upstream_release_tag"; then
+          if printf '%s' "$latest_notes" | grep -Fq "Nightly release: $upstream_release_tag"; then
             echo "should_build=false" >> "$GITHUB_OUTPUT"
-            echo "本次结果：版本已同步，官方没有新 Nightly，正常跳过打包。" >> "$GITHUB_STEP_SUMMARY"
+            echo "Result: already in sync; no new upstream nightly, skipping the build." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
 
           echo "should_build=true" >> "$GITHUB_OUTPUT"
-          echo "本次结果：尚未发布对应的官方 Nightly，继续汉化打包。" >> "$GITHUB_STEP_SUMMARY"
+          echo "Result: no release matches the upstream nightly yet; continuing with the build." >> "$GITHUB_STEP_SUMMARY"
 
   verify:
     needs: decide
@@ -123,7 +121,7 @@ jobs:
           UPSTREAM_SHA: ${{ needs.decide.outputs.upstream_sha }}
           UPSTREAM_RELEASE_TAG: ${{ needs.decide.outputs.upstream_release_tag }}
         shell: pwsh
-        run: python build_chinese.py
+        run: python -c "import sys; from scripts.build_pipeline import main; sys.exit(main())"
 
       - name: Verify complete package
         env:
@@ -133,9 +131,9 @@ jobs:
           $nightlyNumber = ($env:UPSTREAM_RELEASE_TAG -split '-')[1]
           python -m scripts.release_artifacts "REFramework-Nightly-$nightlyNumber.zip" `
             --upstream-tag $env:UPSTREAM_RELEASE_TAG --builder-sha $env:GITHUB_SHA
-          if ($LASTEXITCODE -ne 0) { throw '新包来源或 DLL 验证失败，停止发布。' }
+          if ($LASTEXITCODE -ne 0) { throw 'Package provenance or DLL verification failed; stopping the release.' }
           $buildRecord = Get-Content -LiteralPath "REFramework-Nightly-$nightlyNumber.zip.build.json" -Raw -ErrorAction Stop
-          @('### 构建校验记录', '', '```json', $buildRecord, '```') |
+          @('### Build verification record', '', '```json', $buildRecord, '```') |
             Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Encoding utf8
 
       - name: Save test package
@@ -158,52 +156,40 @@ jobs:
         run: |
           "created=false" >> $env:GITHUB_OUTPUT
           if ($env:UPSTREAM_RELEASE_TAG -notmatch '^nightly-(\d+)') {
-            throw "无法识别 Nightly 编号: $env:UPSTREAM_RELEASE_TAG"
+            throw "Unrecognized nightly number: $env:UPSTREAM_RELEASE_TAG"
           }
           $nightlyNumber = $Matches[1]
-          $releaseTitle = "REFramework-Nightly-汉化-$nightlyNumber"
+          $releaseTitle = "REFramework-Nightly-$nightlyNumber"
           $releaseAssetBase = "REFramework-Nightly-$nightlyNumber"
           $package = Get-Item -LiteralPath "$releaseAssetBase.zip" -ErrorAction SilentlyContinue
-          if ($null -eq $package -or $package.PSIsContainer) { throw '未找到构建生成的 ZIP。' }
+          if ($null -eq $package -or $package.PSIsContainer) { throw 'Built ZIP not found.' }
 
           $hash = (Get-FileHash -LiteralPath $package.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
           $releasePackage = $package.FullName
           $buildRecord = "$releasePackage.build.json"
-          if (-not (Test-Path -LiteralPath $buildRecord -PathType Leaf)) { throw '缺少包外构建记录。' }
+          if (-not (Test-Path -LiteralPath $buildRecord -PathType Leaf)) { throw 'External build record is missing.' }
           $tag = "build-$($hash.Substring(0, 12))"
-          # GitHub 会过滤中文附件名；使用稳定的 ASCII 名称，中文名称保留在 Release 标题。
+          # GitHub strips non-ASCII asset names; use a stable ASCII name for the attachment.
 
           gh release view $tag --repo $env:GITHUB_REPOSITORY 2>$null
           if ($LASTEXITCODE -eq 0) {
-            Write-Host '这个 ZIP 已有历史发布版本，不重复创建。'
+            Write-Host 'A release already exists for this ZIP; skipping creation.'
             exit 0
           }
 
-          # 附注标签记录本次发布时间，并准确指向参与构建的仓库提交。
+          # The annotated tag records the release time and points at the exact builder commit.
           git -c 'user.name=github-actions[bot]' -c 'user.email=41898282+github-actions[bot]@users.noreply.github.com' `
             tag --annotate $tag $env:GITHUB_SHA --message $releaseTitle
-          if ($LASTEXITCODE -ne 0) { throw '发布标签创建失败。' }
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to create the release tag.' }
           git push origin "refs/tags/$tag"
-          if ($LASTEXITCODE -ne 0) { throw '发布标签推送失败。' }
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to push the release tag.' }
 
           gh release create $tag $releasePackage `
             --repo $env:GITHUB_REPOSITORY `
             --verify-tag --latest `
             --title $releaseTitle `
-            --notes "由 GitHub Actions 的 Windows Visual Studio 2022 环境自动构建。`n`nNightly 发布: $env:UPSTREAM_RELEASE_TAG`n`nZIP SHA256: $hash"
-          if ($LASTEXITCODE -ne 0) { throw 'GitHub 新包发布失败。' }
+            --notes "Built automatically by GitHub Actions (Windows Visual Studio 2022).`n`nNightly release: $env:UPSTREAM_RELEASE_TAG`n`nZIP SHA256: $hash"
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to publish the release.' }
 
           "created=true" >> $env:GITHUB_OUTPUT
           "release_tag=$tag" >> $env:GITHUB_OUTPUT
-
-  notify:
-    needs: build
-    if: needs.build.outputs.release_tag != ''
-    uses: ./.github/workflows/notify-nexus.yml
-    permissions:
-      contents: read
-    with:
-      release_tag: ${{ needs.build.outputs.release_tag }}
-      check_only: false
-    secrets:
-      NEXUS_PUBLISH_TOKEN: ${{ secrets.NEXUS_PUBLISH_TOKEN }}
